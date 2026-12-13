@@ -1,5 +1,9 @@
 # PromptShelf
 
+[下载 Windows x64 免安装版](https://github.com/ALT-s25/prompt-shelf/releases/download/v0.3.0/PromptShelf.exe) · [打开源码实验课](LESSON.md)
+
+放到可写目录，双击后浏览器会自动打开。保留服务窗口，数据库位于 EXE 旁边。程序未签名。下文中 Python 安装步骤仅用于源码版。
+
 本地提示词模板库。保存常用问题，把每次变化的部分写成 {{变量名}}，填写后预览并复制到你喜欢的 AI 工具。支持分类、搜索、新建、修改和删除。无需 API 密钥，无第三方依赖。
 
 安装 Python 3.10+，选择 **Code → Download ZIP** 并解压。

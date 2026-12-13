@@ -1,12 +1,14 @@
 """Local prompt library. Run with python app.py."""
 import json
+import sys
+import webbrowser
 from contextlib import closing
 import sqlite3
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = Path(__file__).resolve().parent
-DB = ROOT / "library.sqlite3"
+DB = (Path(sys.executable).parent if getattr(sys,"frozen",False) else ROOT) / "library.sqlite3"
 SEEDS = [
     ("拆解算法思路", "算法", "请用 {{语言}} 帮我理解 {{算法}}。先给一个最小例子，逐步列出变量变化，再解释时间和空间复杂度。最后给一道变式题，等我作答。"),
     ("定位报错原因", "开发", "我正在使用 {{语言}}。请根据以下报错指出最可能的原因，并给出验证步骤。缺少信息时请先提问。\n{{报错}}"),
@@ -74,7 +76,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            DB = Path(folder)/"test.db"
+            initialize()
+            assert (ROOT/"index.html").exists()
+        sys.exit(0)
     initialize()
     print("打开 http://127.0.0.1:8765")
-    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    server = HTTPServer(("127.0.0.1", 8765), Handler)
+    if getattr(sys,"frozen",False):
+        webbrowser.open("http://127.0.0.1:8765")
+    server.serve_forever()
 
