@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PromptShelf · 提示词库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#202020;font:15px/1.7 system-ui,sans-serif}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:16px 5%;border-bottom:1px solid #ddd;font-size:21px;letter-spacing:-.6px}
+b:before{content:"";display:inline-block;background:repeating-linear-gradient(90deg,#222 0 5px,transparent 5px 8px);width:22px;height:19px;transform:skew(-12deg);margin-right:10px}
+main{display:grid;grid-template-columns:30% 1fr;max-width:1100px;width:90%;margin:44px auto}
+aside{padding-right:10%;border-right:1px solid #ddd}article{padding-left:8%;min-width:0}
+button,input,textarea{font:inherit;color:inherit;padding:9px 13px;border-radius:7px;border:1px solid #ddd;background:white}
+button{cursor:pointer;font-size:14px;white-space:nowrap}button:hover{background:#eee}.primary{background:#202020;color:white}.primary:hover{background:#444}
+input,textarea{display:block;width:100%;margin:6px 0 18px}textarea{resize:vertical}
+#list button{display:block;text-align:left;width:100%;border:none;padding:14px;white-space:normal;overflow-wrap:anywhere}
+.active,pre{background:#f3f3f3}small,label,#status{color:#626262;font-size:13px}small{display:block}
+h1{font-size:28px;line-height:1.3;margin:8px 0 24px;overflow-wrap:anywhere}h2{font-size:17px;margin:0 0 16px}
+pre{font:16px/1.95 inherit;font-family:inherit;line-height:1.95;padding:22px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:9px}
+dialog{border:1px solid #ddd;border-radius:12px;width:min(92%,540px);padding:26px}dialog::backdrop{background:#0005}
+@media(max-width:700px){main{display:block;margin:20px auto}aside{padding:0;border:0}#list{max-height:150px;overflow:auto}article{padding:24px 0;border-top:1px solid #ddd}header{font-size:18px}}
+</style>
+<header><b>PromptShelf</b><button class="primary" id="add">＋ 新建模板</button></header>
+<main>
+<aside><h2>我的模板 <small id="count" style="display:inline"></small></h2>
+<input type="search" id="search" placeholder="搜索标题、分类或内容" aria-label="搜索模板"><div id="list"></div></aside>
+<article id="detail" hidden>
+<div class="row"><small id="category"></small><div><button id="edit">编辑</button> <button id="remove">删除</button></div></div>
+<h1 id="heading"></h1><div id="fields"></div>
+<h2>提示词预览</h2><pre id="preview"></pre>
+<footer><small id="status" role="status"></small><button class="primary" id="copy">复制提示词</button></footer>
+</article></main>
+<dialog id="modal"><form id="editor">
+<h2 id="mode"></h2>
+<label>标题<input name="title" required maxlength="80"></label>
+<label>分类<input name="category" required maxlength="30"></label>
+<label>正文 · 用 {{变量名}} 留出填写位置<textarea name="body" required rows="7" maxlength="50000"></textarea></label>
+<footer><button type="button" id="cancel">取消</button><button class="primary">保存模板</button></footer>
+</form></dialog>
+<script>
+const $ = id => document.getElementById(id)
+const pattern = /\{\{([^{}\n]+)\}\}/g
+let rows = [], current, editing
+
+async function request(data) {
+  const response = await fetch('/api/prompts', data ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  } : {})
+  const result = await response.json()
+  if (!response.ok) throw Error(result)
+  return result
+}
+window.onunhandledrejection = e => alert(e.reason.message)
+async function load(id) {
+  rows = await request()
+  $('search').value = ''
+  render(id)
+}
+function render(id) {
+  const query = $('search').value.trim().toLowerCase()
+  const matches = rows.filter(r => [r.title,r.category,r.body].some(s => s.toLowerCase().includes(query)))
+  current = matches.find(r => r.id === id) || matches[0]
+  $('count').textContent = matches.length
+  $('list').textContent = matches.length ? '' : '没有匹配的模板'
+  $('detail').hidden = !current
+  for (const row of matches) {
+    const button = document.createElement('button')
+    button.textContent = row.title
+    const tag = document.createElement('small')
+    tag.textContent = row.category
+    button.append(tag)
+    if (row === current) button.className = 'active'
+    button.onclick = () => render(row.id)
+    $('list').append(button)
+  }
+  if (!current) return
+  $('heading').textContent = current.title
+  $('category').textContent = current.category
+  $('fields').replaceChildren()
+  const inputs = new Map()
+  function preview() {
+    $('preview').textContent = current.body.replace(pattern, (token,key) => inputs.get(key).value || token)
+    $('status').textContent = '填写内容仅用于本次预览'
+  }
+  for (const [,key] of current.body.matchAll(pattern)) {
+    if (inputs.has(key)) continue
+    const label = document.createElement('label')
+    label.textContent = key
+    const field = document.createElement('textarea')
+    field.rows = 1
+    field.placeholder = '填写' + key
+    field.oninput = preview
+    inputs.set(key,field)
+    label.append(field)
+    $('fields').append(label)
+  }
+  preview()
+}
+function openEditor(row) {
+  editing = row?.id
+  $('mode').textContent = row ? '编辑模板' : '新建模板'
+  for (const key of ['title','category','body']) $('editor').elements[key].value = row?.[key] || ''
+  $('modal').showModal()
+}
+$('add').onclick = () => openEditor()
+$('edit').onclick = () => openEditor(current)
+$('cancel').onclick = () => $('modal').close()
+$('search').oninput = () => render(current?.id)
+$('editor').onsubmit = async e => {
+  e.preventDefault()
+  const id = await request({...Object.fromEntries(new FormData(e.target)), id:editing})
+  $('modal').close()
+  await load(id)
+}
+$('remove').onclick = async () => {
+  if (confirm('确定删除「'+current.title+'」？')) {
+    await request({id:current.id,delete:true})
+    await load()
+  }
+}
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('preview').textContent)
+    $('status').textContent = '已复制'
+  } catch { $('status').textContent = '请手动选中预览文字复制' }
+}
+load()
+</script></html>
